@@ -5,6 +5,8 @@ const UNITS = ['g', 'kg', 'ml', 'litre', 'pcs', 'dozen', 'tbsp', 'tsp']
 
 export default function Recipes() {
   const [recipes, setRecipes] = useState([])
+  const [loadError, setLoadError] = useState('')
+  const unitCost = (ing) => { const c = parseFloat(ing?.cost_per_sku), k = parseFloat(ing?.sku); return !c ? 0 : (k > 0 ? c / k : c) }
   const [bakeryItems, setBakeryItems] = useState([])
   const [ingredients, setIngredients] = useState([])
   const [costing, setCosting] = useState([])
@@ -24,11 +26,12 @@ export default function Recipes() {
   async function fetchAll() {
     setLoading(true)
     const [r, b, i, c] = await Promise.all([
-      supabase.from('recipes').select('*, bakery_items(name, category, selling_price), recipe_ingredients(*, ingredients(name, unit, cost_per_unit))').order('created_at', { ascending: false }),
+      supabase.from('recipes').select('*, bakery_items(name, category, selling_price), recipe_ingredients(*, ingredients(name, unit, sku, cost_per_sku))').order('created_at', { ascending: false }),
       supabase.from('bakery_items').select('*').eq('is_active', true).order('name'),
       supabase.from('ingredients').select('*').order('name'),
       supabase.from('item_costing').select('*')
     ])
+    if (r.error) { console.error('Recipes load failed', r.error); setLoadError(r.error.message) }
     if (!r.error) setRecipes(r.data)
     if (!b.error) setBakeryItems(b.data)
     if (!i.error) setIngredients(i.data)
@@ -63,7 +66,7 @@ export default function Recipes() {
     let total = 0
     for (const line of lines) {
       const ing = ingredients.find(i => i.id === line.ingredient_id)
-      if (ing && line.quantity) total += parseFloat(line.quantity) * parseFloat(ing.cost_per_unit)
+      if (ing && line.quantity) total += parseFloat(line.quantity) * unitCost(ing)
     }
     return form.batch_size > 0 ? total / form.batch_size : 0
   }
@@ -141,6 +144,8 @@ export default function Recipes() {
         </button>
       </div>
 
+      {loadError && <div className="mb-4 bg-red-50 text-red-700 text-sm rounded-xl p-3">Could not load recipes: {loadError}</div>}
+
       {loading ? <div className="text-center py-12 text-amber-600">Loading...</div> : (
         <div className="space-y-3">
           {recipes.length === 0 && (
@@ -203,8 +208,8 @@ export default function Recipes() {
                           <tr key={ri.id} className="border-t border-gray-50">
                             <td className="py-1.5 text-gray-700">{ri.ingredients?.name}</td>
                             <td className="py-1.5 text-right text-gray-500">{ri.quantity} {ri.unit}</td>
-                            <td className="py-1.5 text-right text-gray-400 font-mono text-xs">₹{parseFloat(ri.ingredients?.cost_per_unit).toFixed(4)}/{ri.ingredients?.unit}</td>
-                            <td className="py-1.5 text-right font-mono text-gray-700">₹{(ri.quantity * ri.ingredients?.cost_per_unit).toFixed(4)}</td>
+                            <td className="py-1.5 text-right text-gray-400 font-mono text-xs">₹{unitCost(ri.ingredients).toFixed(4)}/{ri.ingredients?.unit}</td>
+                            <td className="py-1.5 text-right font-mono text-gray-700">₹{(ri.quantity * unitCost(ri.ingredients)).toFixed(4)}</td>
                           </tr>
                         ))}
                       </tbody>
