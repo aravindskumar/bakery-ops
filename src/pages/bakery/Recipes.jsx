@@ -25,17 +25,29 @@ export default function Recipes() {
 
   async function fetchAll() {
     setLoading(true)
-    const [r, b, i, c] = await Promise.all([
-      supabase.from('recipes').select('*, bakery_items!bakery_item_id(name, category, selling_price), recipe_ingredients(*, ingredients(name, unit, sku, cost_per_sku))').order('created_at', { ascending: false }),
-      supabase.from('bakery_items').select('*').eq('is_active', true).order('name'),
+    const [r, ri, b, i, c] = await Promise.all([
+      supabase.from('recipes').select('*').order('created_at', { ascending: false }),
+      supabase.from('recipe_ingredients').select('*'),
+      supabase.from('bakery_items').select('*').order('name'),
       supabase.from('ingredients').select('*').order('name'),
       supabase.from('item_costing').select('*')
     ])
-    if (r.error) { console.error('Recipes load failed', r.error); setLoadError(r.error.message) }
-    if (!r.error) setRecipes(r.data)
-    if (!b.error) setBakeryItems(b.data)
+    const firstErr = r.error || ri.error || b.error || i.error
+    if (firstErr) { console.error('Recipes load failed', firstErr); setLoadError(firstErr.message) }
+    if (!b.error) setBakeryItems(b.data.filter(x => x.is_active !== false))
     if (!i.error) setIngredients(i.data)
     if (!c.error) setCosting(c.data)
+    if (!r.error && !ri.error && !b.error && !i.error) {
+      const itemById = Object.fromEntries(b.data.map(x => [x.id, x]))
+      const ingById = Object.fromEntries(i.data.map(x => [x.id, x]))
+      setRecipes(r.data.map(rec => ({
+        ...rec,
+        bakery_items: itemById[rec.bakery_item_id] || null,
+        recipe_ingredients: ri.data
+          .filter(x => x.recipe_id === rec.id)
+          .map(x => ({ ...x, ingredients: ingById[x.ingredient_id] || null }))
+      })))
+    }
     setLoading(false)
   }
 
