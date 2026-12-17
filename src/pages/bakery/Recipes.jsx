@@ -26,7 +26,7 @@ export default function Recipes() {
   async function fetchAll() {
     setLoading(true)
     const [r, b, i, c] = await Promise.all([
-      supabase.from('recipes').select('*, bakery_items(name, category, selling_price), recipe_ingredients(*, ingredients(name, unit, sku, cost_per_sku))').order('created_at', { ascending: false }),
+      supabase.from('recipes').select('*, bakery_items!bakery_item_id(name, category, selling_price), recipe_ingredients(*, ingredients(name, unit, sku, cost_per_sku))').order('created_at', { ascending: false }),
       supabase.from('bakery_items').select('*').eq('is_active', true).order('name'),
       supabase.from('ingredients').select('*').order('name'),
       supabase.from('item_costing').select('*')
