@@ -6,6 +6,8 @@ const UNITS = ['g', 'kg', 'ml', 'litre', 'pcs', 'dozen', 'tbsp', 'tsp']
 export default function Recipes() {
   const [recipes, setRecipes] = useState([])
   const [loadError, setLoadError] = useState('')
+  const [sortKey, setSortKey] = useState('name')
+  const [sortDir, setSortDir] = useState('asc')
   const unitCost = (ing) => { const c = parseFloat(ing?.cost_per_sku), k = parseFloat(ing?.sku); return !c ? 0 : (k > 0 ? c / k : c) }
   const [bakeryItems, setBakeryItems] = useState([])
   const [ingredients, setIngredients] = useState([])
@@ -50,6 +52,28 @@ export default function Recipes() {
     }
     setLoading(false)
   }
+
+  function recipeMetrics(recipe) {
+    const batchCost = recipe.recipe_ingredients.reduce((t, ri) => t + parseFloat(ri.quantity || 0) * unitCost(ri.ingredients), 0)
+    const cpu = recipe.batch_size > 0 ? batchCost / recipe.batch_size : null
+    const price = parseFloat(recipe.bakery_items?.selling_price)
+    const margin = cpu !== null && price > 0 && recipe.recipe_ingredients.length ? ((price - cpu) / price) * 100 : null
+    return { name: recipe.bakery_items?.name || '', category: recipe.bakery_items?.category || '', batch: recipe.batch_size, cost: recipe.recipe_ingredients.length ? cpu : null, price: isNaN(price) ? null : price, margin }
+  }
+
+  function toggleSort(key) {
+    if (sortKey === key) setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
+    else { setSortKey(key); setSortDir(key === 'name' || key === 'category' ? 'asc' : 'desc') }
+  }
+
+  const sortedRecipes = [...recipes].sort((a, b) => {
+    const x = recipeMetrics(a)[sortKey], y = recipeMetrics(b)[sortKey]
+    if (x === null && y === null) return 0
+    if (x === null) return 1
+    if (y === null) return -1
+    const cmp = typeof x === 'string' ? x.localeCompare(y) : x - y
+    return sortDir === 'asc' ? cmp : -cmp
+  })
 
   function getCost(bakeryItemId) {
     return costing.find(c => c.bakery_item_id === bakeryItemId)
@@ -165,7 +189,18 @@ export default function Recipes() {
               No recipes yet. Add ingredients and bakery items first, then create recipes!
             </div>
           )}
-          {recipes.map(recipe => {
+          {recipes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-amber-700">
+              <span>Sort by:</span>
+              {[['name','Name'],['category','Category'],['batch','Batch'],['cost','Cost/unit'],['price','Price'],['margin','Margin']].map(([k,l]) => (
+                <button key={k} onClick={() => toggleSort(k)}
+                  className={`px-3 py-1.5 rounded-lg border transition-colors ${sortKey === k ? 'bg-amber-800 text-white border-amber-800' : 'bg-white border-amber-200 hover:bg-amber-50'}`}>
+                  {l}{sortKey === k ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
+                </button>
+              ))}
+            </div>
+          )}
+          {sortedRecipes.map(recipe => {
             const batchCost = recipe.recipe_ingredients.reduce((t, ri) => t + parseFloat(ri.quantity || 0) * unitCost(ri.ingredients), 0)
             const cpu = recipe.batch_size > 0 ? batchCost / recipe.batch_size : 0
             const price = parseFloat(recipe.bakery_items?.selling_price)
