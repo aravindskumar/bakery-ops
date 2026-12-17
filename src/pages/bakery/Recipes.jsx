@@ -166,7 +166,10 @@ export default function Recipes() {
             </div>
           )}
           {recipes.map(recipe => {
-            const cost = getCost(recipe.bakery_item_id)
+            const batchCost = recipe.recipe_ingredients.reduce((t, ri) => t + parseFloat(ri.quantity || 0) * unitCost(ri.ingredients), 0)
+            const cpu = recipe.batch_size > 0 ? batchCost / recipe.batch_size : 0
+            const price = parseFloat(recipe.bakery_items?.selling_price)
+            const cost = recipe.recipe_ingredients.length ? { cost_per_unit: cpu, margin_pct: price > 0 ? ((price - cpu) / price) * 100 : 0 } : null
             const expanded = expandedRecipe === recipe.id
             return (
               <div key={recipe.id} className="bg-white rounded-2xl border border-amber-100 overflow-hidden">
@@ -184,6 +187,7 @@ export default function Recipes() {
                         <div>
                           <div className="text-xs text-gray-400">Cost/unit</div>
                           <div className="font-mono font-medium text-gray-700">₹{parseFloat(cost.cost_per_unit).toFixed(2)}</div>
+                          {recipe.bakery_items?.category === 'Cookie' && <div className="text-[10px] text-gray-400">per pack of 3 · ₹{(parseFloat(cost.cost_per_unit) / 3).toFixed(2)}/cookie</div>}
                         </div>
                         <div>
                           <div className="text-xs text-gray-400">Price</div>
